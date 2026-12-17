@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Caja de la gráfica</title>
+<meta name="claude:search" content="Registro diario de ingresos para una gráfica o imprenta. Se anotan cobros en efectivo o transferencia, se ven ambos saldos y el total, y se filtra por fechas.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f5f6;--card:#fff;--ink:#16191d;--soft:#59626d;--line:#d5dae0;--efe:#b0126b;--tra:#00729c;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#15181c;--card:#1e2228;--ink:#eef0f3;--soft:#a3acb8;--line:#353c45;--efe:#ff6bb5;--tra:#4cc9f0;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#15181c;--card:#1e2228;--ink:#eef0f3;--soft:#a3acb8;--line:#353c45;--efe:#ff6bb5;--tra:#4cc9f0;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Archivo,system-ui,sans-serif}
+.cmyk{height:8px;background:linear-gradient(90deg,#00aeef 25%,#ec008c 0 50%,#ffe600 0 75%,#111 0)}
+main{max-width:760px;margin:auto;padding:20px 16px 40px}
+h1{font-stretch:125%;font-weight:800;margin:0 0 16px;font-size:1.6rem}
+h2{font-size:1.05rem;margin:28px 0 10px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px}
+.fila{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+label{display:grid;gap:4px;font-size:.85rem;color:var(--soft);flex:1;min-width:130px}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:4px;padding:9px 10px;min-height:42px}
+button{cursor:pointer;font-weight:600}
+button.p{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--tra);outline-offset:1px}
+.saldos{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:10px}
+.s{border-top:6px solid var(--c,var(--ink))}
+.s b{display:block;font-size:1.7rem;font-stretch:80%;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.s span{color:var(--soft)}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+li div{flex:1;min-width:0;overflow-wrap:anywhere}
+li small{display:block;color:var(--soft)}
+li b{font-variant-numeric:tabular-nums;color:var(--c)}
+li button{min-height:32px;padding:2px 8px;font-size:.8rem}
+[hidden]{display:none!important}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{color:var(--soft)}
+td:nth-child(5){color:var(--c);font-weight:700;white-space:nowrap}
+td button{min-height:32px;padding:2px 8px;font-size:.8rem}
+#aviso{color:var(--efe);min-height:1.4em;margin:8px 0 0}
+</style>
+</head>
+<body>
+<div class="cmyk"></div>
+<form id="login" class="box" style="max-width:340px;margin:40px auto" hidden>
+<div class="fila"><label style="flex-basis:100%">Email de la gráfica<input type="email" id="mail" required autocomplete="username"></label>
+<label style="flex-basis:100%">Contraseña<input type="password" id="clave" required autocomplete="current-password"></label>
+<button class="p">Entrar</button></div><p id="errorLogin" role="alert"></p></form>
+<main hidden>
+<h1>Caja de la gráfica</h1>
+<div class="box">
+<div class="fila">
+<label>Fecha<input type="date" id="fecha"></label>
+<label>Monto ($)<input id="monto" inputmode="decimal" placeholder="15.000"></label>
+<label>Forma de pago<select id="forma"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option></select></label>
+<label>Comprobante<select id="compTipo"><option>Nro. de orden</option><option>Nro. de factura</option><option>Nro. de presupuesto</option></select></label>
+<label>Número<input id="compNro" maxlength="30"></label>
+<label>Detalle<select id="trabajo"><option>Bajadas</option><option>Otras</option></select></label>
+<label id="cajaOtras" style="flex-basis:100%" hidden>¿Qué te pidieron?<input id="detalle" maxlength="120"></label>
+<button class="p" id="guardar" disabled>Anotar ingreso</button>
+</div>
+<p id="aviso" role="status">Cargando…</p>
+</div>
+
+<h2>Filtrar por fecha</h2>
+<div class="fila">
+<label>Desde<input type="date" id="desde"></label>
+<label>Hasta<input type="date" id="hasta"></label>
+<button id="hoy">Hoy</button><button id="mes">Este mes</button><button id="todo">Todo</button>
+</div>
+
+<h2 id="periodo"></h2>
+<div class="saldos">
+<div class="box s" style="--c:var(--efe)"><span>Efectivo</span><b id="tEfe"></b></div>
+<div class="box s" style="--c:var(--tra)"><span>Transferencia</span><b id="tTra"></b></div>
+<div class="box s"><span>Total</span><b id="tTot"></b></div>
+</div>
+
+<h2>Movimientos</h2>
+<button id="excel" hidden>Exportar a Excel</button>
+<div style="overflow-x:auto"><table><thead><tr><th>Fecha</th><th>Comprobante</th><th>Detalle</th><th>Pago</th><th>Monto</th><th></th></tr></thead><tbody id="lista"></tbody></table></div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+const firebaseConfig={
+  apiKey:"AIzaSyCr7byG6POwqiSfS4yGxE--xEGehtkKdHg",
+  authDomain:"grafica-miguel-angel.firebaseapp.com",
+  projectId:"grafica-miguel-angel",
+  appId:"1:281140923715:web:98ca38d4ee12ad989973f6"
+};
+</script>
+<script>
+let vistos=[];
+const $=id=>document.getElementById(id);
+const pesos=c=>(c/100).toLocaleString('es-AR',{style:'currency',currency:'ARS'});
+const iso=d=>new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
+const corta=f=>f.split('-').reverse().join('/');
+const aviso=t=>$('aviso').textContent=t;
+let db=null,dias={},cola=Promise.resolve();
+$('fecha').value=iso(new Date());
+
+function centavos(t){
+  t=t.replace(/[\s$]/g,'');
+  if(/^\d{1,3}(\.\d{3})+(,\d{1,2})?$|^\d+(,\d{1,2})?$/.test(t)) t=t.replace(/\./g,'').replace(',','.');
+  else if(!/^\d+\.\d{1,2}$/.test(t)) return 0;
+  return Math.round(Number(t)*100);
+}
+
+function pintar(){
+  const d=$('desde').value,h=$('hasta').value;
+  const movs=[];
+  for(const [fecha,items] of Object.entries(dias)){
+    if((d&&fecha<d)||(h&&fecha>h)) continue;
+    for(const [id,m] of Object.entries(items)) if(m&&m.centavos) movs.push({...m,id,fecha});
+  }
+  movs.sort((a,b)=>b.fecha.localeCompare(a.fecha)||b.id.localeCompare(a.id));
+  vistos=movs;
+  let e=0,t=0;
+  movs.forEach(m=>m.forma==='efectivo'?e+=m.centavos:t+=m.centavos);
+  $('tEfe').textContent=pesos(e);$('tTra').textContent=pesos(t);$('tTot').textContent=pesos(e+t);
+  $('periodo').textContent=!d&&!h?'Saldos acumulados':d===h?'Saldos del '+corta(d):'Saldos '+(d?'desde '+corta(d)+' ':'')+(h?'hasta '+corta(h):'');
+  $('lista').replaceChildren(...movs.map(m=>{
+    const tr=document.createElement('tr'),x=document.createElement('button');
+    tr.style.setProperty('--c',m.forma==='efectivo'?'var(--efe)':'var(--tra)');
+    [corta(m.fecha),m.comp||'-',m.detalle||'-',m.forma==='efectivo'?'Efectivo':'Transferencia',pesos(m.centavos)].forEach(v=>tr.insertCell().textContent=v);
+    x.textContent='Borrar';
+    x.onclick=()=>{
+      if(x.dataset.ok) return escribir(()=>db.doc('dias/'+m.fecha).update({[m.id]:{centavos:0}}),'Ingreso borrado');
+      x.dataset.ok=1;x.textContent='¿Seguro?';
+      setTimeout(()=>{delete x.dataset.ok;x.textContent='Borrar'},3000);
+    };
+    tr.insertCell().append(x);return tr;
+  }));
+  if(!movs.length){const c=$('lista').insertRow().insertCell();c.colSpan=6;c.textContent='No hay ingresos en estas fechas.'}
+}
+
+function escribir(accion,ok){
+  cola=cola.then(accion).then(()=>{aviso(ok);return true},()=>{aviso('No se pudo guardar. Revisá la conexión y probá de nuevo.');return false});
+  return cola;
+}
+
+$('guardar').onclick=async()=>{
+  const fecha=$('fecha').value,c=centavos($('monto').value);
+  if(!fecha||!c) return aviso('Completá la fecha y un monto válido, por ejemplo 15.000 o 1.250,50.');
+  const otras=$('trabajo').value==='Otras',desc=$('detalle').value.trim();
+  if(otras&&!desc) return aviso('Describí qué te pidieron.');
+  const nro=$('compNro').value.trim();
+  const id=Date.now()+'-'+Math.random().toString(36).slice(2,7);
+  const item={[id]:{centavos:c,forma:$('forma').value,comp:nro?$('compTipo').value+' '+nro:'',detalle:otras?desc:'Bajadas'}};
+  $('guardar').disabled=true;
+  const ref=()=>db.doc('dias/'+fecha);
+  if(await escribir(()=>dias[fecha]?ref().update(item):ref().set(item),'Anotado: '+pesos(c))){$('monto').value='';$('detalle').value='';$('compNro').value=''}
+  $('guardar').disabled=false;
+};
+
+$('trabajo').onchange=()=>$('cajaOtras').hidden=$('trabajo').value!=='Otras';
+const rango=(d,h)=>{$('desde').value=d;$('hasta').value=h;pintar()};
+$('hoy').onclick=()=>{const h=iso(new Date());rango(h,h)};
+$('mes').onclick=()=>{const h=iso(new Date());rango(h.slice(0,8)+'01',h)};
+$('todo').onclick=()=>rango('','');
+$('desde').onchange=$('hasta').onchange=pintar;
+pintar();
+
+(()=>{
+  if(!window.XLSX) return;
+  $('excel').hidden=false;
+  $('excel').onclick=async()=>{
+    if(!vistos.length) return aviso('No hay ingresos para exportar en estas fechas.');
+    const filas=[['Fecha','Comprobante','Detalle','Forma de pago','Monto']];
+    let e=0,t=0;
+    [...vistos].reverse().forEach(m=>{
+      const efe=m.forma==='efectivo';
+      efe?e+=m.centavos:t+=m.centavos;
+      const [a,me,d]=m.fecha.split('-').map(Number);
+      filas.push([(Date.UTC(a,me-1,d)-Date.UTC(1899,11,30))/86400000,m.comp||'',m.detalle||'',efe?'Efectivo':'Transferencia',m.centavos/100]);
+    });
+    const hoja=XLSX.utils.aoa_to_sheet(filas);
+    for(let i=2;i<=filas.length;i++){hoja['A'+i].z='dd/mm/yyyy';hoja['E'+i].z='#,##0.00'}
+    hoja['!cols']=[{wch:12},{wch:26},{wch:40},{wch:16},{wch:16}];
+    const resumen=XLSX.utils.aoa_to_sheet([['Forma de pago','Total'],['Efectivo',e/100],['Transferencia',t/100],['Total',(e+t)/100]]);
+    ['B2','B3','B4'].forEach(k=>resumen[k].z='#,##0.00');
+    resumen['!cols']=[{wch:18},{wch:18}];
+    const libro=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(libro,hoja,'Ingresos');
+    XLSX.utils.book_append_sheet(libro,resumen,'Saldos');
+    XLSX.writeFile(libro,'caja-grafica-'+iso(new Date())+'.xlsx');
+  };
+})();
+
+firebase.initializeApp(firebaseConfig);
+db=firebase.firestore();
+const auth=firebase.auth(),main=document.querySelector('main');
+let parar=null;
+$('login').onsubmit=async ev=>{
+  ev.preventDefault();$('errorLogin').textContent='';
+  try{await auth.signInWithEmailAndPassword($('mail').value,$('clave').value);$('clave').value=''}
+  catch(e){$('errorLogin').textContent='No se pudo entrar. Revisá el email, la contraseña e internet. ('+e.code+')'}
+};
+auth.onAuthStateChanged(u=>{
+  $('login').hidden=!!u;main.hidden=!u;
+  if(parar){parar();parar=null}
+  dias={};pintar();
+  if(!u) return;
+  parar=db.collection('dias').onSnapshot({includeMetadataChanges:true},snap=>{
+    if(snap.metadata.fromCache) return;
+    dias={};snap.docs.forEach(d=>dias[d.id]=d.data());
+    if($('guardar').disabled&&$('aviso').textContent==='Cargando…'){$('guardar').disabled=false;aviso('')}
+    pintar();
+  },()=>aviso('No se pudieron cargar los datos. Revisá las reglas de Firebase.'));
+});
+</script>
+</body>
+</html>
